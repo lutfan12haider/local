@@ -1,0 +1,13 @@
+{
+  "name": "offline-lan-messenger-workspace",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Offline-first LAN Messenger (Node.js + Express + Socket.IO + SQLite + React + Vite)",
+  "scripts": {
+    "start": "node offline-messenger/server/server.js",
+    "dev:server": "node offline-messenger/server/server.js",
+    "dev:client": "npm --prefix offline-messenger/client run dev",
+    "build": "npm --prefix offline-messenger/client run build",
+    "test": "node offline-messenger/server/test-suite.js"
+  }
+}

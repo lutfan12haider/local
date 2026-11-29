@@ -1,0 +1,13 @@
+{
+  "name": "offline-messenger",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Offline-first LAN Messenger with SQLite persistence, UDP Broadcast discovery, and Socket.IO",
+  "scripts": {
+    "start": "node server/server.js",
+    "dev:server": "node server/server.js",
+    "dev:client": "npm --prefix client run dev",
+    "build": "npm --prefix client run build",
+    "test": "node server/test-suite.js"
+  }
+}

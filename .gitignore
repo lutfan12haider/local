@@ -1,0 +1,11 @@
+node_modules/
+**/node_modules/
+*.db
+*.db-wal
+*.db-shm
+.encryption.key
+**/.encryption.key
+offline-messenger/server/uploads/*
+!offline-messenger/server/uploads/.gitkeep
+.DS_Store
+Thumbs.db
