@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Users, X, Check } from 'lucide-react';
 
 export default function NewGroupModal({
@@ -14,6 +14,14 @@ export default function NewGroupModal({
   );
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    const handleEsc = (e) => {
+      if (e.key === 'Escape') onClose?.();
+    };
+    window.addEventListener('keydown', handleEsc);
+    return () => window.removeEventListener('keydown', handleEsc);
+  }, [onClose]);
 
   const peerUsers = users.filter((u) => u.id !== currentUser?.id);
 
@@ -47,26 +55,26 @@ export default function NewGroupModal({
   };
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal-card" onClick={(e) => e.stopPropagation()}>
-        <div className="modal-header">
-          <div className="modal-title-group">
-            <Users size={19} />
-            <h3>Create New LAN Group</h3>
+    <div className="vsc-modal-backdrop" onClick={onClose}>
+      <div className="vsc-modal-dialog" onClick={(e) => e.stopPropagation()}>
+        <div className="vsc-modal-header">
+          <div className="vsc-modal-title">
+            <Users size={15} />
+            <span>New LAN Group Channel</span>
           </div>
-          <button type="button" className="icon-btn small" onClick={onClose}>
-            <X size={18} />
+          <button type="button" className="vsc-icon-btn tiny" onClick={onClose}>
+            <X size={15} />
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="modal-body">
-          <div className="form-group">
-            <label htmlFor="group-name-input">Group Name</label>
+        <form onSubmit={handleSubmit} className="vsc-modal-body">
+          <div className="vsc-form-field">
+            <label htmlFor="group-name-input">Channel Name</label>
             <input
               id="group-name-input"
               type="text"
-              className="text-input"
-              placeholder="e.g., Engineering Team or Living Room Wi-Fi"
+              className="vsc-input"
+              placeholder="e.g., engineering-team"
               value={groupName}
               onChange={(e) => setGroupName(e.target.value)}
               maxLength={50}
@@ -75,25 +83,25 @@ export default function NewGroupModal({
             />
           </div>
 
-          <div className="form-group">
+          <div className="vsc-form-field">
             <label htmlFor="group-desc-input">Description (Optional)</label>
             <input
               id="group-desc-input"
               type="text"
-              className="text-input"
-              placeholder="What is this group about?"
+              className="vsc-input"
+              placeholder="Channel purpose or notes..."
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               maxLength={150}
             />
           </div>
 
-          <div className="form-group">
-            <label>Select LAN Members ({selectedIds.length} selected)</label>
-            <div className="member-picker-list">
+          <div className="vsc-form-field">
+            <label>Workspace Members ({selectedIds.length} selected)</label>
+            <div className="vsc-member-list">
               {peerUsers.length === 0 ? (
-                <div className="empty-member-picker">
-                  No other devices have connected yet. Anyone joining the LAN can still join this group later.
+                <div className="vsc-tree-empty">
+                  No other LAN devices connected yet. Peers joining later can still join.
                 </div>
               ) : (
                 peerUsers.map((u) => {
@@ -102,18 +110,18 @@ export default function NewGroupModal({
                     <button
                       type="button"
                       key={u.id}
-                      className={`member-pick-item ${checked ? 'selected' : ''}`}
+                      className={`vsc-member-item ${checked ? 'selected' : ''}`}
                       onClick={() => toggleMember(u.id)}
                     >
-                      <div className="member-pick-info">
+                      <span className="vsc-member-left">
                         <span
-                          className={`status-dot ${u.is_online ? 'connected' : 'disconnected'}`}
+                          className={`vsc-presence-dot ${u.is_online ? 'online' : 'offline'}`}
                         />
                         <span>{u.username}</span>
-                      </div>
-                      <div className="member-check-box">
-                        {checked && <Check size={14} />}
-                      </div>
+                      </span>
+                      <span className="vsc-check-box">
+                        {checked && <Check size={12} />}
+                      </span>
                     </button>
                   );
                 })
@@ -121,13 +129,13 @@ export default function NewGroupModal({
             </div>
           </div>
 
-          {error && <div className="alert-box error">{error}</div>}
+          {error && <div className="vsc-alert error">{error}</div>}
 
-          <div className="modal-footer">
-            <button type="button" className="secondary-btn" onClick={onClose}>
+          <div className="vsc-modal-footer">
+            <button type="button" className="vsc-btn secondary" onClick={onClose}>
               Cancel
             </button>
-            <button type="submit" className="primary-btn" disabled={isSubmitting}>
+            <button type="submit" className="vsc-btn primary" disabled={isSubmitting}>
               {isSubmitting ? 'Creating...' : 'Create Group'}
             </button>
           </div>

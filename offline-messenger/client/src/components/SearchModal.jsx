@@ -14,6 +14,14 @@ export default function SearchModal({
   const [isSearching, setIsSearching] = useState(false);
 
   useEffect(() => {
+    const handleEsc = (e) => {
+      if (e.key === 'Escape') onClose?.();
+    };
+    window.addEventListener('keydown', handleEsc);
+    return () => window.removeEventListener('keydown', handleEsc);
+  }, [onClose]);
+
+  useEffect(() => {
     const q = query.trim();
     if (!q) {
       setResults([]);
@@ -35,110 +43,115 @@ export default function SearchModal({
 
   const getConversationMeta = (msg) => {
     if (msg.conversation_type === 'group') {
+      const isPub =
+        msg.receiver_id === 'public-chat' || msg.receiver_id === 'group-lan-general';
       const grp = groups.find((g) => g.id === msg.receiver_id);
       return {
         targetId: msg.receiver_id,
         type: 'group',
-        label: grp?.group_name || 'LAN Group'
+        label: isPub
+          ? 'AI/genetic.py'
+          : `AI/${String(grp?.group_name || 'channel').toLowerCase().replace(/\s+/g, '_')}.py`
       };
     }
     const peerId = msg.sender_id === currentUser?.id ? msg.receiver_id : msg.sender_id;
-    const peer = users.find((u) => u.id === peerId);
     return {
       targetId: peerId,
       type: 'direct',
-      label: peer?.username || 'Direct Chat'
+      label: `AI/anon_${String(peerId || '').slice(-4)}.py`
     };
   };
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal-card search-modal" onClick={(e) => e.stopPropagation()}>
-        <div className="modal-header">
-          <div className="modal-title-group">
-            <Search size={19} />
-            <h3>Search Message History</h3>
-          </div>
-          <button type="button" className="icon-btn small" onClick={onClose}>
-            <X size={18} />
+    <div className="vsc-quickopen-backdrop" onClick={onClose}>
+      <div className="vsc-quickopen-box" onClick={(e) => e.stopPropagation()}>
+        <div className="vsc-quickopen-input-row">
+          <Search size={14} className="vsc-quickopen-icon" />
+          <input
+            type="text"
+            className="vsc-quickopen-input"
+            placeholder="Search decrypted messages across all workspace channels... (Esc to close)"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            autoFocus
+          />
+          {query && (
+            <button
+              type="button"
+              className="vsc-icon-btn tiny"
+              onClick={() => setQuery('')}
+              title="Clear"
+            >
+              <X size={13} />
+            </button>
+          )}
+          <button
+            type="button"
+            className="vsc-icon-btn tiny"
+            onClick={onClose}
+            title="Close (Esc)"
+          >
+            <X size={14} />
           </button>
         </div>
 
-        <div className="modal-body">
-          <div className="search-box-large">
-            <Search size={17} />
-            <input
-              type="text"
-              placeholder="Search decrypted messages and attachments across all LAN chats..."
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              autoFocus
-            />
-            {query && (
-              <button
-                type="button"
-                className="icon-btn small"
-                onClick={() => setQuery('')}
-              >
-                <X size={15} />
-              </button>
-            )}
-          </div>
-
-          <div className="search-results-list">
-            {isSearching ? (
-              <div className="search-empty">Searching SQLite encrypted history...</div>
-            ) : !query.trim() ? (
-              <div className="search-empty">
-                Type a keyword above to search messages across all 1-to-1 and group conversations.
-              </div>
-            ) : results.length === 0 ? (
-              <div className="search-empty">
-                No messages found matching &ldquo;{query}&rdquo;.
-              </div>
-            ) : (
-              results.map((msg) => {
-                const conv = getConversationMeta(msg);
-                return (
-                  <button
-                    type="button"
-                    key={msg.id}
-                    className="search-result-item"
-                    onClick={() => {
-                      onSelectResult({
-                        targetId: conv.targetId,
-                        type: conv.type,
-                        messageId: msg.id
-                      });
-                      onClose();
-                    }}
-                  >
-                    <div className="search-result-icon">
-                      {conv.type === 'group' ? <Hash size={16} /> : <User size={16} />}
+        <div className="vsc-quickopen-results">
+          {isSearching ? (
+            <div className="vsc-quickopen-empty">Searching SQLite encrypted history...</div>
+          ) : !query.trim() ? (
+            <div className="vsc-quickopen-empty">
+              Type a keyword to jump to matching messages in any room or direct chat.
+            </div>
+          ) : results.length === 0 ? (
+            <div className="vsc-quickopen-empty">
+              No messages matching &ldquo;{query}&rdquo;.
+            </div>
+          ) : (
+            results.map((msg) => {
+              const conv = getConversationMeta(msg);
+              return (
+                <button
+                  type="button"
+                  key={msg.id}
+                  className="vsc-quickopen-item"
+                  onClick={() => {
+                    onSelectResult({
+                      targetId: conv.targetId,
+                      type: conv.type,
+                      messageId: msg.id
+                    });
+                    onClose();
+                  }}
+                >
+                  <span className="vsc-quickopen-item-icon">
+                    {conv.type === 'group' ? (
+                      <Hash size={14} className="vsc-file-icon ts" />
+                    ) : (
+                      <User size={14} className="vsc-file-icon dm" />
+                    )}
+                  </span>
+                  <div className="vsc-quickopen-item-body">
+                    <div className="vsc-quickopen-item-top">
+                      <span className="vsc-quickopen-conv">{conv.label}</span>
+                      <span className="vsc-quickopen-time">
+                        {new Date(msg.timestamp).toLocaleString([], {
+                          month: 'short',
+                          day: 'numeric',
+                          hour: '2-digit',
+                          minute: '2-digit'
+                        })}
+                      </span>
                     </div>
-                    <div className="search-result-body">
-                      <div className="search-result-header">
-                        <span className="search-conv-name">{conv.label}</span>
-                        <span className="search-time">
-                          {new Date(msg.timestamp).toLocaleString([], {
-                            month: 'short',
-                            day: 'numeric',
-                            hour: '2-digit',
-                            minute: '2-digit'
-                          })}
-                        </span>
-                      </div>
-                      <div className="search-result-text">
-                        <strong>{msg.sender_username || 'User'}: </strong>
-                        {msg.message}
-                      </div>
+                    <div className="vsc-quickopen-text">
+                      <span className="syn-fn">Anonymous:</span>{' '}
+                      {msg.message}
                     </div>
-                    <ArrowRight size={15} className="search-goto-icon" />
-                  </button>
-                );
-              })
-            )}
-          </div>
+                  </div>
+                  <ArrowRight size={13} className="vsc-quickopen-arrow" />
+                </button>
+              );
+            })
+          )}
         </div>
       </div>
     </div>

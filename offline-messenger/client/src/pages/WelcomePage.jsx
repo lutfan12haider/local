@@ -1,17 +1,20 @@
 import React, { useState, useEffect } from 'react';
 import {
-  Wifi,
-  Server,
-  Radio,
-  ShieldCheck,
+  Files,
+  Search,
+  GitBranch,
+  Play,
+  Blocks,
   RefreshCw,
   AlertTriangle,
   CheckCircle2,
-  ArrowRight,
-  Laptop,
-  Lock,
-  Sun,
-  Moon
+  FolderOpen,
+  Terminal,
+  Download,
+  Settings,
+  UserCircle2,
+  X,
+  ChevronRight
 } from 'lucide-react';
 import {
   discoverLocalServers,
@@ -19,6 +22,11 @@ import {
   parseHostAndPort,
   probeServerConnection
 } from '../services/networkDiscovery';
+import {
+  VSCodeTitleBar,
+  VSCodeStatusBar,
+  VSCodeLogoIcon
+} from '../components/VSCodeChrome';
 
 export default function WelcomePage({
   defaultServerUrl,
@@ -27,14 +35,6 @@ export default function WelcomePage({
   onToggleTheme
 }) {
   const initialHostPort = parseHostAndPort(defaultServerUrl);
-  const [username, setUsername] = useState(() => {
-    const saved = localStorage.getItem('lan_last_username') || '';
-    if (saved.toLowerCase() === 'lutfan') {
-      localStorage.removeItem('lan_last_username');
-      return '';
-    }
-    return saved;
-  });
   const [serverIp, setServerIp] = useState(initialHostPort.ip);
   const [serverPort, setServerPort] = useState(initialHostPort.port || '3000');
   const [passcode, setPasscode] = useState('');
@@ -87,34 +87,19 @@ export default function WelcomePage({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const handleSelectDiscovered = (srv) => {
-    setServerIp(srv.ip);
-    setServerPort(String(srv.port));
-    const url = `http://${srv.ip}:${srv.port}`;
-    handleTestConnection(url);
-  };
-
-  const handleSubmit = async (e) => {
-    e.preventDefault();
+  const connectAnonymous = async (targetUrl = currentTargetUrl) => {
     setErrorMsg('');
     setDiagnosticError(null);
-
-    if (username.trim().length < 2) {
-      setErrorMsg('Please enter a username (at least 2 characters).');
-      return;
-    }
-
     setIsSubmitting(true);
     try {
-      localStorage.setItem('lan_last_username', username.trim());
       await onLogin({
-        username: username.trim(),
-        targetServerUrl: currentTargetUrl,
+        username: 'Anonymous',
+        targetServerUrl: targetUrl,
         passcode,
         useTabIsolation
       });
     } catch (err) {
-      setErrorMsg(err.message || 'Failed to join LAN session.');
+      setErrorMsg(err.message || 'Failed to connect to host.');
       if (err.diagnostic) {
         setDiagnosticError(err.diagnostic);
       }
@@ -123,257 +108,323 @@ export default function WelcomePage({
     }
   };
 
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    await connectAnonymous(currentTargetUrl);
+  };
+
+  const handleSelectDiscovered = (srv) => {
+    setServerIp(srv.ip);
+    setServerPort(String(srv.port));
+    const url = `http://${srv.ip}:${srv.port}`;
+    connectAnonymous(url);
+  };
+
   return (
-    <div className="welcome-page">
-      <header className="welcome-topbar">
-        <div className="brand-badge">
-          <div className="brand-logo-icon">
-            <Wifi size={20} />
-          </div>
-          <div>
-            <span className="brand-title">PulseLAN</span>
-            <span className="brand-tag">Offline-First Local Network Messenger</span>
-          </div>
-        </div>
-        <button
-          type="button"
-          className="icon-btn"
-          onClick={onToggleTheme}
-          title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
-        >
-          {theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}
-        </button>
-      </header>
+    <div className="vsc-workbench">
+      <VSCodeTitleBar
+        activeFileLabel="Welcome"
+        theme={theme}
+        onToggleTheme={onToggleTheme}
+        isLoggedIn={false}
+      />
 
-      <main className="welcome-container">
-        <div className="welcome-grid">
-          {/* Left Column: Session Login Form */}
-          <section className="welcome-card primary-card">
-            <div className="card-header">
-              <h1>Join or Host Local Chat</h1>
-              <p>
-                Communicate across laptops, desktops, and mobile phones on the same Wi-Fi router — zero internet required.
-              </p>
+      <div className="vsc-workbench-body">
+        {/* Authentic 5-icon VS Code Activity Bar */}
+        <nav className="vsc-activitybar" aria-label="Activity Bar">
+          <div className="vsc-activity-top">
+            <button type="button" className="vsc-activity-btn active" title="Explorer (Ctrl+Shift+E)">
+              <Files size={22} strokeWidth={1.5} />
+            </button>
+            <button type="button" className="vsc-activity-btn" title="Search (Ctrl+Shift+F)" disabled>
+              <Search size={22} strokeWidth={1.5} />
+            </button>
+            <button type="button" className="vsc-activity-btn" title="Source Control (Ctrl+Shift+G)" disabled>
+              <GitBranch size={22} strokeWidth={1.5} />
+            </button>
+            <button type="button" className="vsc-activity-btn" title="Run and Debug (Ctrl+Shift+D)" disabled>
+              <Play size={22} strokeWidth={1.5} />
+            </button>
+            <button type="button" className="vsc-activity-btn" title="Extensions (Ctrl+Shift+X)" disabled>
+              <Blocks size={22} strokeWidth={1.5} />
+            </button>
+          </div>
+          <div className="vsc-activity-bottom">
+            <button type="button" className="vsc-activity-btn" title="Accounts" disabled>
+              <UserCircle2 size={22} strokeWidth={1.5} />
+            </button>
+            <button
+              type="button"
+              className="vsc-activity-btn"
+              onClick={onToggleTheme}
+              title="Manage"
+            >
+              <Settings size={22} strokeWidth={1.5} />
+            </button>
+          </div>
+        </nav>
+
+        {/* Authentic VS Code "NO FOLDER OPENED" Sidebar */}
+        <aside className="vsc-sidebar vsc-welcome-sidebar">
+          <div className="vsc-sidebar-header">
+            <span className="vsc-sidebar-title">EXPLORER</span>
+          </div>
+          <div className="vsc-sidebar-body">
+            <div className="vsc-section-header static">
+              <span>NO FOLDER OPENED</span>
             </div>
-
-            <form onSubmit={handleSubmit} className="welcome-form">
-              <div className="form-group">
-                <label htmlFor="username-input">Your Display Name</label>
-                <input
-                  id="username-input"
-                  type="text"
-                  className="text-input"
-                  placeholder="e.g., Alex (Laptop) or Sarah (Pixel)"
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value)}
-                  maxLength={36}
-                  autoFocus
-                  required
-                />
-              </div>
-
-              <div className="form-row-2col">
-                <div className="form-group">
-                  <label htmlFor="server-ip-input">Host LAN IP Address</label>
-                  <input
-                    id="server-ip-input"
-                    type="text"
-                    className="text-input mono-input"
-                    placeholder="192.168.1.10"
-                    value={serverIp}
-                    onChange={(e) => {
-                      setServerIp(e.target.value);
-                      setProbeResult(null);
-                    }}
-                    required
-                  />
-                </div>
-                <div className="form-group port-group">
-                  <label htmlFor="server-port-input">Port</label>
-                  <input
-                    id="server-port-input"
-                    type="number"
-                    className="text-input mono-input"
-                    placeholder="3000"
-                    value={serverPort}
-                    onChange={(e) => {
-                      setServerPort(e.target.value);
-                      setProbeResult(null);
-                    }}
-                    required
-                  />
-                </div>
-              </div>
-
-              {probeResult?.health?.requiresPasscode && (
-                <div className="form-group">
-                  <label htmlFor="passcode-input">LAN Session Passcode</label>
-                  <input
-                    id="passcode-input"
-                    type="password"
-                    className="text-input"
-                    placeholder="Enter room passcode"
-                    value={passcode}
-                    onChange={(e) => setPasscode(e.target.value)}
-                  />
-                </div>
-              )}
-
-              <div className="checkbox-row">
-                <label className="checkbox-label">
-                  <input
-                    type="checkbox"
-                    checked={useTabIsolation}
-                    onChange={(e) => setUseTabIsolation(e.target.checked)}
-                  />
-                  <span>
-                    <Laptop size={14} style={{ display: 'inline', verticalAlign: 'middle', marginRight: 5 }} />
-                    Isolate this browser tab as a separate virtual device (for multi-tab testing on one PC)
-                  </span>
-                </label>
-              </div>
-
-              <div className="connection-verify-row">
-                <button
-                  type="button"
-                  className="secondary-btn"
-                  onClick={() => handleTestConnection(currentTargetUrl)}
-                  disabled={isProbing}
-                >
-                  <RefreshCw size={15} className={isProbing ? 'spin' : ''} />
-                  {isProbing ? 'Testing LAN Path...' : 'Test IP Connection'}
-                </button>
-
-                {probeResult && probeResult.reachable && (
-                  <div className="probe-pill success">
-                    <CheckCircle2 size={15} />
-                    <span>
-                      Reachable ({probeResult.latencyMs} ms) · {probeResult.health?.encryption}
-                    </span>
-                  </div>
-                )}
-              </div>
-
-              {errorMsg && !diagnosticError && (
-                <div className="alert-box error">
-                  <AlertTriangle size={18} />
-                  <div>
-                    <strong>Connection Notice</strong>
-                    <p>{errorMsg}</p>
-                  </div>
-                </div>
-              )}
-
-              {diagnosticError && (
-                <div className="alert-box error diagnostic-alert">
-                  <div className="diagnostic-header">
-                    <AlertTriangle size={18} />
-                    <strong>{diagnosticError.title}</strong>
-                  </div>
-                  <p className="diagnostic-summary">{diagnosticError.message}</p>
-                  {Array.isArray(diagnosticError.diagnostics) && (
-                    <ul className="diagnostic-list">
-                      {diagnosticError.diagnostics.map((item, idx) => (
-                        <li key={idx}>{item}</li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-              )}
-
-              <button
-                type="submit"
-                className="primary-btn submit-btn"
-                disabled={isSubmitting}
-              >
-                <span>{isSubmitting ? 'Connecting to LAN Session...' : 'Connect to Local Network'}</span>
-                <ArrowRight size={18} />
-              </button>
-            </form>
-          </section>
-
-          {/* Right Column: Automatic UDP Server Discovery & Network Info */}
-          <section className="welcome-card discovery-card">
-            <div className="discovery-header">
-              <div className="discovery-title-group">
-                <Radio size={18} className="pulse-icon" />
-                <div>
-                  <h2>Automatic LAN Discovery</h2>
-                  <p>UDP Broadcast scan (Port 41234) & local interface detection</p>
-                </div>
-              </div>
+            <div className="vsc-empty-explorer-msg">
+              <p>You have not yet opened a folder.</p>
               <button
                 type="button"
-                className="icon-text-btn"
-                onClick={handleScanServers}
-                disabled={isScanning}
+                className="vsc-btn primary full-width"
+                onClick={() => connectAnonymous(currentTargetUrl)}
+                disabled={isSubmitting}
               >
-                <RefreshCw size={14} className={isScanning ? 'spin' : ''} />
-                <span>{isScanning ? 'Scanning...' : 'Rescan LAN'}</span>
+                {isSubmitting ? 'Connecting...' : 'Open Remote Workspace'}
               </button>
+              <p className="vsc-muted-note">
+                Enter a LAN IP address in the Welcome tab to connect anonymously.
+              </p>
             </div>
+          </div>
 
-            <div className="server-list">
-              {discoveredServers.length === 0 ? (
-                <div className="empty-discovery">
-                  <Server size={28} />
-                  <p>No UDP broadcast beacons received yet.</p>
-                  <span>
-                    If your network blocks UDP broadcasts, enter the host IP address manually on the left.
-                  </span>
-                </div>
-              ) : (
-                discoveredServers.map((srv) => {
-                  const isSelected =
-                    srv.ip === serverIp && String(srv.port) === String(serverPort);
-                  return (
-                    <button
-                      type="button"
-                      key={srv.url}
-                      className={`discovered-server-item ${isSelected ? 'selected' : ''}`}
-                      onClick={() => handleSelectDiscovered(srv)}
-                    >
-                      <div className="srv-icon">
-                        <Server size={18} />
+          <div className="vsc-sidebar-bottom-sections">
+            <div className="vsc-bottom-pane-header">
+              <ChevronRight size={13} />
+              <span>OUTLINE</span>
+            </div>
+            <div className="vsc-bottom-pane-header">
+              <ChevronRight size={13} />
+              <span>TIMELINE</span>
+            </div>
+          </div>
+        </aside>
+
+        {/* Main Editor Area with Exact VS Code Welcome Tab */}
+        <main className="vsc-editor-column">
+          <div className="vsc-tabs-bar">
+            <div className="vsc-tabs-strip">
+              <div className="vsc-tab active">
+                <VSCodeLogoIcon size={13} />
+                <span className="vsc-tab-label">Welcome</span>
+                <span className="vsc-tab-close disabled" aria-hidden="true">
+                  <X size={12} />
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div className="vsc-welcome-editor">
+            <div className="vsc-welcome-inner">
+              <div className="vsc-welcome-hero">
+                <h1>Visual Studio Code</h1>
+                <p>Editing evolved</p>
+              </div>
+
+              <div className="vsc-welcome-grid">
+                {/* Left Column: Start (IP-only Connect) + Recent (Discovered Hosts) */}
+                <section className="vsc-welcome-col">
+                  <h2 className="vsc-welcome-section-title">Start</h2>
+
+                  <form onSubmit={handleSubmit} className="vsc-ip-connect-box">
+                    <div className="vsc-form-row-2">
+                      <div className="vsc-form-field">
+                        <label htmlFor="server-ip-input">Remote Host IP Address</label>
+                        <input
+                          id="server-ip-input"
+                          type="text"
+                          className="vsc-input mono"
+                          placeholder="192.168.1.10"
+                          value={serverIp}
+                          onChange={(e) => {
+                            setServerIp(e.target.value);
+                            setProbeResult(null);
+                          }}
+                          autoFocus
+                          required
+                        />
                       </div>
-                      <div className="srv-details">
-                        <div className="srv-name">{srv.serverName || srv.hostname}</div>
-                        <div className="srv-address">
-                          http://{srv.ip}:{srv.port}
+                      <div className="vsc-form-field port-col">
+                        <label htmlFor="server-port-input">Port</label>
+                        <input
+                          id="server-port-input"
+                          type="number"
+                          className="vsc-input mono"
+                          placeholder="3000"
+                          value={serverPort}
+                          onChange={(e) => {
+                            setServerPort(e.target.value);
+                            setProbeResult(null);
+                          }}
+                          required
+                        />
+                      </div>
+                    </div>
+
+                    {probeResult?.health?.requiresPasscode && (
+                      <div className="vsc-form-field">
+                        <label htmlFor="passcode-input">Workspace Passcode</label>
+                        <input
+                          id="passcode-input"
+                          type="password"
+                          className="vsc-input"
+                          placeholder="Enter passcode"
+                          value={passcode}
+                          onChange={(e) => setPasscode(e.target.value)}
+                        />
+                      </div>
+                    )}
+
+                    <div className="vsc-ip-actions-row">
+                      <button
+                        type="submit"
+                        className="vsc-btn primary"
+                        disabled={isSubmitting}
+                      >
+                        <FolderOpen size={14} />
+                        <span>{isSubmitting ? 'Connecting...' : 'Connect'}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        className="vsc-btn secondary"
+                        onClick={() => handleTestConnection(currentTargetUrl)}
+                        disabled={isProbing}
+                      >
+                        <RefreshCw size={13} className={isProbing ? 'spin' : ''} />
+                        <span>{isProbing ? 'Testing...' : 'Ping Host'}</span>
+                      </button>
+
+                      {probeResult && probeResult.reachable && (
+                        <span className="vsc-probe-ok">
+                          <CheckCircle2 size={13} />
+                          <span>{probeResult.latencyMs}ms</span>
+                        </span>
+                      )}
+                    </div>
+
+                    <label className="vsc-checkbox-row">
+                      <input
+                        type="checkbox"
+                        checked={useTabIsolation}
+                        onChange={(e) => setUseTabIsolation(e.target.checked)}
+                      />
+                      <span>New isolated session in this tab</span>
+                    </label>
+
+                    {errorMsg && !diagnosticError && (
+                      <div className="vsc-alert error">
+                        <AlertTriangle size={14} />
+                        <span>{errorMsg}</span>
+                      </div>
+                    )}
+
+                    {diagnosticError && (
+                      <div className="vsc-alert error">
+                        <AlertTriangle size={14} />
+                        <div>
+                          <strong>{diagnosticError.title}</strong>
+                          <p>{diagnosticError.message}</p>
                         </div>
                       </div>
-                      <div className="srv-badge">
-                        {isSelected ? 'Selected' : 'Use IP'}
-                      </div>
-                    </button>
-                  );
-                })
-              )}
-            </div>
+                    )}
+                  </form>
 
-            <div className="architecture-notes">
-              <h3>
-                <ShieldCheck size={16} /> Offline LAN Guarantees
-              </h3>
-              <ul>
-                <li>
-                  <strong>No Internet Required:</strong> Works even if the router WAN cable is unplugged or a device has internet access blocked.
-                </li>
-                <li>
-                  <strong>Disk Persistence:</strong> Messages are stored in SQLite (WAL mode) on the host disk plus browser IndexedDB cache.
-                </li>
-                <li>
-                  <strong>AES-256-GCM Security:</strong> Payloads are encrypted at rest with authenticated AES-256-GCM and HMAC session tokens.
-                </li>
-                <li>
-                  <Lock size={12} style={{ display: 'inline', marginRight: 4 }} />
-                  <strong>Network Requirement:</strong> Devices must share a LAN without Wi-Fi Client Isolation (AP Isolation).
-                </li>
-              </ul>
+                  {/* Recent / Auto-Discovered Hosts */}
+                  <div className="vsc-recent-block">
+                    <div className="vsc-welcome-col-header">
+                      <h2 className="vsc-welcome-section-title">Recent</h2>
+                      <button
+                        type="button"
+                        className="vsc-link-btn"
+                        onClick={handleScanServers}
+                        disabled={isScanning}
+                      >
+                        {isScanning ? 'Scanning...' : 'Refresh'}
+                      </button>
+                    </div>
+
+                    {discoveredServers.length === 0 ? (
+                      <p className="vsc-muted-note">
+                        No local hosts discovered yet. Enter an IP above and press Enter.
+                      </p>
+                    ) : (
+                      <div className="vsc-recent-list">
+                        {discoveredServers.map((srv) => (
+                          <button
+                            type="button"
+                            key={srv.url}
+                            className="vsc-recent-row"
+                            onClick={() => handleSelectDiscovered(srv)}
+                          >
+                            <span className="vsc-recent-name">
+                              {srv.serverName || srv.hostname || 'workspace'}
+                            </span>
+                            <span className="vsc-recent-path mono">
+                              {srv.ip}:{srv.port}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </section>
+
+                {/* Right Column: Authentic VS Code Walkthroughs */}
+                <section className="vsc-welcome-col">
+                  <h2 className="vsc-welcome-section-title">Walkthroughs</h2>
+
+                  <div className="vsc-walkthrough-list">
+                    <div
+                      className="vsc-walkthrough-card"
+                      onClick={() => connectAnonymous(currentTargetUrl)}
+                      role="button"
+                      tabIndex={0}
+                    >
+                      <div className="vsc-wt-icon">
+                        <Terminal size={20} />
+                      </div>
+                      <div className="vsc-wt-body">
+                        <div className="vsc-wt-title">Get Started with Anonymous Workspace</div>
+                        <div className="vsc-wt-desc">
+                          Enter the LAN IP address and connect directly as Anonymous — no name required.
+                        </div>
+                      </div>
+                      <div className="vsc-wt-progress">
+                        <div className="vsc-wt-progress-fill" style={{ width: '70%' }} />
+                      </div>
+                    </div>
+
+                    <div className="vsc-walkthrough-card static">
+                      <div className="vsc-wt-icon">
+                        <Download size={20} />
+                      </div>
+                      <div className="vsc-wt-body">
+                        <div className="vsc-wt-title">Batch Download Files (Ctrl+D)</div>
+                        <div className="vsc-wt-desc">
+                          Press Ctrl+D anytime to export all files in src/uploads as a single ZIP archive.
+                        </div>
+                      </div>
+                      <div className="vsc-wt-progress">
+                        <div className="vsc-wt-progress-fill" style={{ width: '40%' }} />
+                      </div>
+                    </div>
+                  </div>
+                </section>
+              </div>
             </div>
-          </section>
-        </div>
-      </main>
+          </div>
+        </main>
+      </div>
+
+      <VSCodeStatusBar
+        connectionStatus="disconnected"
+        serverUrl={currentTargetUrl}
+        theme={theme}
+        onToggleTheme={onToggleTheme}
+        isLoggedIn={false}
+      />
     </div>
   );
 }

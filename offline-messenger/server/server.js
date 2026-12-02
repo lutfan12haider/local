@@ -48,7 +48,8 @@ function createMessengerServer({
     cors({
       origin: '*',
       methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
-      allowedHeaders: ['Content-Type', 'Authorization', 'x-session-token']
+      allowedHeaders: ['Content-Type', 'Authorization', 'x-session-token'],
+      exposedHeaders: ['Content-Disposition', 'X-Files-Count']
     })
   );
   app.use(express.json({ limit: '2mb' }));

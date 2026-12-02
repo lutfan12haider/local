@@ -1,13 +1,17 @@
 const express = require('express');
 const os = require('node:os');
+const path = require('node:path');
+const fs = require('node:fs');
 const { createSessionToken, SERVER_ID } = require('../database/crypto');
 const { getLocalNetworkInterfaces, getMdnsHostname } = require('../sockets/udpDiscovery');
+const { createZipBuffer } = require('../utils/zip');
 const {
   validateUsername,
   validateMessageInput,
   createAuthMiddleware,
   uploadMiddleware,
-  classifyUploadedFile
+  classifyUploadedFile,
+  UPLOADS_DIR
 } = require('../middleware/auth');
 
 function createApiRouter({ db, io, udpService, socketManager, serverConfig }) {
@@ -88,7 +92,11 @@ function createApiRouter({ db, io, udpService, socketManager, serverConfig }) {
         });
       }
 
-      const usernameCheck = validateUsername(username);
+      const resolvedRawName =
+        username === undefined || username === null || String(username).trim() === ''
+          ? 'Anonymous'
+          : username;
+      const usernameCheck = validateUsername(resolvedRawName);
       if (!usernameCheck.valid) {
         return res.status(400).json({ error: usernameCheck.error });
       }
@@ -425,6 +433,161 @@ function createApiRouter({ db, io, udpService, socketManager, serverConfig }) {
         fileMetadata
       });
     });
+  });
+
+  /**
+   * Helper that gathers all accessible uploaded files for the current user.
+   */
+  function collectAccessibleFiles(userId, { targetId = null, conversationType = null } = {}) {
+    const fileMessages = db.getSharedFilesForUser({
+      userId,
+      targetId: targetId || null,
+      conversationType: conversationType || null
+    });
+
+    const seenFilenames = new Set();
+    const collected = [];
+
+    for (const msg of fileMessages) {
+      const meta = msg.file_metadata;
+      if (!meta || !meta.filename) continue;
+      const safeFilename = path.basename(String(meta.filename));
+      if (seenFilenames.has(safeFilename)) continue;
+      const diskPath = path.join(UPLOADS_DIR, safeFilename);
+      if (!fs.existsSync(diskPath)) continue;
+
+      let stat;
+      try {
+        stat = fs.statSync(diskPath);
+        if (!stat.isFile()) continue;
+      } catch {
+        continue;
+      }
+
+      seenFilenames.add(safeFilename);
+      collected.push({
+        id: msg.id,
+        filename: safeFilename,
+        originalName: meta.originalName || safeFilename,
+        mimeType: meta.mimeType || 'application/octet-stream',
+        size: stat.size,
+        url: meta.url || `/uploads/${safeFilename}`,
+        messageType: msg.message_type || 'document',
+        senderId: msg.sender_id,
+        senderUsername: msg.sender_username || 'Peer',
+        conversationType: msg.conversation_type,
+        receiverId: msg.receiver_id,
+        timestamp: msg.timestamp || stat.mtime.toISOString(),
+        diskPath,
+        mtime: stat.mtime
+      });
+    }
+
+    // When requesting ALL files (no specific conversation filter), also include
+    // any non-private files present directly in UPLOADS_DIR.
+    if (!targetId && fs.existsSync(UPLOADS_DIR)) {
+      const privateBlocked = db.getPrivateDirectFilenamesNotForUser(userId);
+      let diskEntries = [];
+      try {
+        diskEntries = fs.readdirSync(UPLOADS_DIR);
+      } catch {
+        diskEntries = [];
+      }
+      for (const name of diskEntries) {
+        if (seenFilenames.has(name) || privateBlocked.has(name)) continue;
+        const diskPath = path.join(UPLOADS_DIR, name);
+        let stat;
+        try {
+          stat = fs.statSync(diskPath);
+          if (!stat.isFile()) continue;
+        } catch {
+          continue;
+        }
+        seenFilenames.add(name);
+        const ext = path.extname(name).toLowerCase();
+        const isImg = ['.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg', '.bmp'].includes(ext);
+        collected.push({
+          id: `disk_${name}`,
+          filename: name,
+          originalName: name,
+          mimeType: isImg ? `image/${ext.slice(1) || 'png'}` : 'application/octet-stream',
+          size: stat.size,
+          url: `/uploads/${name}`,
+          messageType: isImg ? 'image' : 'document',
+          senderId: null,
+          senderUsername: 'Workspace',
+          conversationType: 'group',
+          receiverId: 'public-chat',
+          timestamp: stat.mtime.toISOString(),
+          diskPath,
+          mtime: stat.mtime
+        });
+      }
+    }
+
+    return collected;
+  }
+
+  /**
+   * Lists all shared files accessible to the authenticated user.
+   */
+  router.get('/files', requireAuth, (req, res) => {
+    try {
+      const { targetId, conversationType } = req.query || {};
+      const files = collectAccessibleFiles(req.user.id, {
+        targetId: targetId ? String(targetId) : null,
+        conversationType: conversationType ? String(conversationType) : null
+      }).map(({ diskPath, mtime, ...publicFile }) => publicFile);
+
+      res.json({
+        ok: true,
+        count: files.length,
+        files
+      });
+    } catch (err) {
+      res.status(500).json({ error: err.message || 'Failed to list shared files.' });
+    }
+  });
+
+  /**
+   * Bundles and downloads ALL accessible uploaded files as a single ZIP archive.
+   * Triggered by Ctrl+D in the VS Code-styled frontend or via the Download All button.
+   */
+  router.get('/files/download-all', requireAuth, (req, res) => {
+    try {
+      const { targetId, conversationType } = req.query || {};
+      const files = collectAccessibleFiles(req.user.id, {
+        targetId: targetId ? String(targetId) : null,
+        conversationType: conversationType ? String(conversationType) : null
+      });
+
+      if (files.length === 0) {
+        return res.status(404).json({
+          ok: false,
+          code: 'NO_FILES',
+          error: 'No shared files found to download.'
+        });
+      }
+
+      const zipEntries = files.map((file) => ({
+        name: file.originalName || file.filename,
+        data: fs.readFileSync(file.diskPath),
+        mtime: file.mtime
+      }));
+
+      const zipBuffer = createZipBuffer(zipEntries);
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+      const archiveName = `pulselan-all-files-${stamp}.zip`;
+
+      res.setHeader('Content-Type', 'application/zip');
+      res.setHeader('Content-Disposition', `attachment; filename="${archiveName}"`);
+      res.setHeader('X-Files-Count', String(files.length));
+      res.setHeader('Content-Length', String(zipBuffer.length));
+      res.send(zipBuffer);
+    } catch (err) {
+      console.error('[API /files/download-all] Error:', err);
+      res.status(500).json({ error: err.message || 'Failed to package files for download.' });
+    }
   });
 
   /**

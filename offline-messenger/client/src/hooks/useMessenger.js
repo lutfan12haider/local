@@ -123,6 +123,8 @@ export function useMessenger() {
   const [messagesByConv, setMessagesByConv] = useState({});
   const [outboxCount, setOutboxCount] = useState(0);
   const [typingMap, setTypingMap] = useState({}); // key: convId -> { userId: username }
+  const [sharedFiles, setSharedFiles] = useState([]);
+  const [isDownloadingAll, setIsDownloadingAll] = useState(false);
 
   const socketRef = useRef(null);
   const activeConvRef = useRef(activeConversation);
@@ -794,6 +796,19 @@ export function useMessenger() {
 
       updateSummaryWithMessage(msg, currentUserId, isCurrentlyOpen);
 
+      if (msg.file_metadata) {
+        apiRequest('/api/files', {
+          token: session.sessionToken,
+          serverUrl: session.serverUrl
+        })
+          .then((filesRes) => {
+            if (isMounted && filesRes?.ok && Array.isArray(filesRes.files)) {
+              setSharedFiles(filesRes.files);
+            }
+          })
+          .catch(() => {});
+      }
+
       // Clear typing indicator for sender
       setTypingMap((prev) => {
         const convTypers = { ...(prev[convKey] || {}) };
@@ -1096,7 +1111,8 @@ export function useMessenger() {
    * Logs in or creates a new local LAN session.
    */
   const login = useCallback(
-    async ({ username, targetServerUrl, passcode = '', useTabIsolation = false }) => {
+    async ({ username = 'Anonymous', targetServerUrl, passcode = '', useTabIsolation = false }) => {
+      const resolvedUsername = String(username || '').trim() || 'Anonymous';
       const cleanUrl = normalizeServerUrl(targetServerUrl || serverUrl);
       const probe = await probeServerConnection(cleanUrl, 4000);
       if (!probe.reachable) {
@@ -1110,7 +1126,7 @@ export function useMessenger() {
         method: 'POST',
         serverUrl: cleanUrl,
         body: {
-          username,
+          username: resolvedUsername,
           deviceId,
           passcode
         }
@@ -1273,11 +1289,24 @@ export function useMessenger() {
       });
 
       if (uploadRes.ok) {
-        return sendMessage({
+        const sent = await sendMessage({
           text: caption || uploadRes.fileMetadata.originalName,
           messageType: uploadRes.messageType,
           fileMetadata: uploadRes.fileMetadata
         });
+        setTimeout(() => {
+          apiRequest('/api/files', {
+            token: currentSession.sessionToken,
+            serverUrl: currentSession.serverUrl
+          })
+            .then((filesRes) => {
+              if (filesRes?.ok && Array.isArray(filesRes.files)) {
+                setSharedFiles(filesRes.files);
+              }
+            })
+            .catch(() => {});
+        }, 150);
+        return sent;
       }
     },
     [sendMessage]
@@ -1572,6 +1601,109 @@ export function useMessenger() {
     }
   }, [manualOfflineSimulated]);
 
+  /**
+   * Refreshes the list of all shared files accessible on the LAN server.
+   */
+  const refreshSharedFiles = useCallback(async () => {
+    const currentSession = sessionRef.current;
+    if (!currentSession) {
+      setSharedFiles([]);
+      return [];
+    }
+    try {
+      const res = await apiRequest('/api/files', {
+        token: currentSession.sessionToken,
+        serverUrl: currentSession.serverUrl
+      });
+      if (res?.ok && Array.isArray(res.files)) {
+        setSharedFiles(res.files);
+        return res.files;
+      }
+    } catch {
+      // ignore when offline
+    }
+    return [];
+  }, []);
+
+  useEffect(() => {
+    if (session && connectionStatus === 'connected') {
+      refreshSharedFiles();
+    } else if (!session) {
+      setSharedFiles([]);
+    }
+  }, [session, connectionStatus, refreshSharedFiles]);
+
+  /**
+   * Downloads ALL accessible shared files as a single ZIP archive (Ctrl + D).
+   */
+  const downloadAllFiles = useCallback(async () => {
+    const currentSession = sessionRef.current;
+    if (!currentSession) {
+      return { ok: false, message: 'Connect to a LAN workspace first to download files.' };
+    }
+    if (isDownloadingAll) {
+      return { ok: false, busy: true, message: 'Download already in progress...' };
+    }
+
+    setIsDownloadingAll(true);
+    try {
+      const baseUrl = normalizeServerUrl(currentSession.serverUrl || getDefaultServerUrl());
+      const response = await fetch(`${baseUrl}/api/files/download-all`, {
+        method: 'GET',
+        headers: {
+          Authorization: `Bearer ${currentSession.sessionToken}`,
+          'x-session-token': currentSession.sessionToken
+        }
+      });
+
+      if (response.status === 404) {
+        const data = await response.json().catch(() => ({}));
+        return {
+          ok: false,
+          empty: true,
+          message: data.error || 'No shared files found to download yet.'
+        };
+      }
+
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}));
+        throw new Error(data.error || `Failed to download files (HTTP ${response.status}).`);
+      }
+
+      const blob = await response.blob();
+      const disposition = response.headers.get('Content-Disposition') || '';
+      const filenameMatch = disposition.match(/filename="?([^"]+)"?/i);
+      const filename = filenameMatch?.[1] || `pulselan-all-files-${Date.now()}.zip`;
+      const countHeader = Number(response.headers.get('X-Files-Count') || 0);
+
+      const blobUrl = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = blobUrl;
+      link.download = filename;
+      link.style.display = 'none';
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 2500);
+
+      refreshSharedFiles();
+
+      return {
+        ok: true,
+        count: countHeader || sharedFiles.length || 1,
+        filename,
+        size: blob.size
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        message: err?.message || 'Unable to download files from LAN server.'
+      };
+    } finally {
+      setIsDownloadingAll(false);
+    }
+  }, [isDownloadingAll, refreshSharedFiles, sharedFiles.length]);
+
   const activeConvKey = getConvStateKey(activeConversation.id, activeConversation.type);
   const activeMessages = messagesByConv[activeConvKey] || [];
   const activeTypers = Object.values(typingMap[activeConvKey] || {});
@@ -1617,6 +1749,10 @@ export function useMessenger() {
     joinGroup,
     updateUsername,
     clearHistory,
-    searchMessages
+    searchMessages,
+    sharedFiles,
+    isDownloadingAll,
+    refreshSharedFiles,
+    downloadAllFiles
   };
 }

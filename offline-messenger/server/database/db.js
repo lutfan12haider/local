@@ -901,6 +901,87 @@ class MessengerDatabase {
     }
   }
 
+  getSharedFilesForUser({ userId, targetId = null, conversationType = null } = {}) {
+    let rows = [];
+    if (targetId && conversationType === 'direct') {
+      rows = this.db
+        .prepare(
+          `SELECT m.*, u.username AS sender_username, u.avatar_color AS sender_avatar_color
+           FROM Messages m
+           LEFT JOIN Users u ON u.id = m.sender_id
+           WHERE m.file_metadata IS NOT NULL
+             AND m.conversation_type = 'direct'
+             AND ((m.sender_id = ? AND m.receiver_id = ?)
+               OR (m.sender_id = ? AND m.receiver_id = ?))
+           ORDER BY m.timestamp DESC`
+        )
+        .all(userId, targetId, targetId, userId);
+    } else if (targetId && (conversationType === 'group' || targetId === PUBLIC_CHAT_ROOM || targetId === 'group-lan-general')) {
+      const isPublic = targetId === PUBLIC_CHAT_ROOM || targetId === 'group-lan-general';
+      rows = isPublic
+        ? this.db
+            .prepare(
+              `SELECT m.*, u.username AS sender_username, u.avatar_color AS sender_avatar_color
+               FROM Messages m
+               LEFT JOIN Users u ON u.id = m.sender_id
+               WHERE m.file_metadata IS NOT NULL
+                 AND m.receiver_id IN ('public-chat', 'group-lan-general')
+               ORDER BY m.timestamp DESC`
+            )
+            .all()
+        : this.db
+            .prepare(
+              `SELECT m.*, u.username AS sender_username, u.avatar_color AS sender_avatar_color
+               FROM Messages m
+               LEFT JOIN Users u ON u.id = m.sender_id
+               WHERE m.file_metadata IS NOT NULL
+                 AND m.conversation_type = 'group'
+                 AND m.receiver_id = ?
+               ORDER BY m.timestamp DESC`
+            )
+            .all(targetId);
+    } else {
+      rows = this.db
+        .prepare(
+          `SELECT m.*, u.username AS sender_username, u.avatar_color AS sender_avatar_color
+           FROM Messages m
+           LEFT JOIN Users u ON u.id = m.sender_id
+           WHERE m.file_metadata IS NOT NULL
+             AND (
+               m.receiver_id IN ('public-chat', 'group-lan-general')
+               OR m.conversation_type = 'group'
+               OR (m.conversation_type = 'direct' AND (m.sender_id = ? OR m.receiver_id = ?))
+             )
+           ORDER BY m.timestamp DESC`
+        )
+        .all(userId, userId);
+    }
+
+    return rows.map((r) => this.formatMessageRow(r)).filter((m) => m && m.file_metadata);
+  }
+
+  getPrivateDirectFilenamesNotForUser(userId) {
+    const rows = this.db
+      .prepare(
+        `SELECT file_metadata FROM Messages
+         WHERE file_metadata IS NOT NULL
+           AND conversation_type = 'direct'
+           AND sender_id != ?
+           AND receiver_id != ?`
+      )
+      .all(userId, userId);
+    const blocked = new Set();
+    for (const row of rows) {
+      try {
+        const meta = JSON.parse(row.file_metadata);
+        if (meta?.filename) blocked.add(meta.filename);
+      } catch {
+        // ignore malformed metadata
+      }
+    }
+    return blocked;
+  }
+
   getStats() {
     const userCount = this.db.prepare('SELECT COUNT(*) as c FROM Users').get().c;
     const messageCount = this.db.prepare('SELECT COUNT(*) as c FROM Messages').get().c;

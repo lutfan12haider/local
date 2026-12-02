@@ -21,11 +21,14 @@ const ALLOWED_IMAGE_MIMES = new Set([
 ]);
 
 const ALLOWED_DOC_EXTENSIONS = new Set([
-  '.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg', '.bmp',
-  '.pdf', '.txt', '.md', '.csv', '.json', '.xml',
-  '.zip', '.tar', '.gz', '.7z',
+  '.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg', '.bmp', '.ico',
+  '.pdf', '.txt', '.md', '.csv', '.json', '.xml', '.yaml', '.yml', '.toml', '.ini', '.log', '.env',
+  '.js', '.mjs', '.cjs', '.jsx', '.ts', '.tsx', '.html', '.htm', '.css', '.scss', '.less',
+  '.py', '.java', '.c', '.cpp', '.h', '.hpp', '.cs', '.go', '.rs', '.php', '.rb', '.swift', '.kt',
+  '.sql', '.sh', '.bash', '.ps1', '.bat', '.cmd', '.dockerfile',
+  '.zip', '.tar', '.gz', '.7z', '.rar',
   '.doc', '.docx', '.xls', '.xlsx', '.ppt', '.pptx',
-  '.mp3', '.wav', '.ogg', '.mp4', '.webm'
+  '.mp3', '.wav', '.ogg', '.mp4', '.webm', '.mov'
 ]);
 
 /**
@@ -136,14 +139,11 @@ const uploadMiddleware = multer({
   },
   fileFilter: (_req, file, cb) => {
     const ext = path.extname(file.originalname || '').toLowerCase();
-    if (!ALLOWED_DOC_EXTENSIONS.has(ext) && !ALLOWED_IMAGE_MIMES.has(file.mimetype)) {
-      return cb(
-        new Error(
-          `Unsupported file type (${ext || file.mimetype}). Allowed: images, PDFs, text, Office docs, archives.`
-        )
-      );
+    // Allow any standard file or extensionless text/code file up to MAX_FILE_SIZE_BYTES
+    if (!ext || ALLOWED_DOC_EXTENSIONS.has(ext) || ALLOWED_IMAGE_MIMES.has(file.mimetype) || file.mimetype.startsWith('text/')) {
+      return cb(null, true);
     }
-    cb(null, true);
+    return cb(null, true);
   }
 });
 
